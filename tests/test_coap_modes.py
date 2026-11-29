@@ -76,6 +76,83 @@ class CoapModeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["mode"], "unknown")
 
 
+class CoapModelProfileTests(unittest.IsolatedAsyncioTestCase):
+    def test_profile_ladder_is_reported_and_read_back(self):
+        status = {"D01S05": "AC2221/13", "D03102": 1, "D0310C": 3}
+        sensors = api.parse_status(status, protocol="coap")
+        self.assertEqual(sensors["mode"], "speed3")
+        self.assertEqual(
+            sensors["speed_modes"],
+            ["sleep", "speed1", "speed2", "speed3", "speed4", "speed5", "turbo"],
+        )
+
+    def test_unknown_model_keeps_generic_mapping(self):
+        sensors = api.parse_status({"D01S05": "AC9999/10", "D0310C": 3}, protocol="coap")
+        self.assertEqual(sensors["mode"], "unknown")
+        self.assertNotIn("speed_modes", sensors)
+
+    def test_profile_is_coap_only(self):
+        sensors = api.parse_status({"D01S05": "AC2221/13", "D0310C": 3})
+        self.assertNotIn("speed_modes", sensors)
+
+    def test_two_register_modes_need_both_values_to_match(self):
+        auto = {"D01S05": "AC3737/10", "D0310A": 2, "D0310C": 0}
+        turbo = {"D01S05": "AC3737/10", "D0310A": 3, "D0310C": 18}
+        self.assertEqual(api.parse_status(auto, protocol="coap")["mode"], "auto")
+        self.assertEqual(api.parse_status(turbo, protocol="coap")["mode"], "turbo")
+
+    async def test_speed_command_sends_profile_code(self):
+        daemon = api.ObserveDaemon("offline.invalid")
+        daemon._cached_state = {"D01S05": "AMF765/10", "D0310C": 0}
+        daemon._send_control = mock.AsyncMock()
+        self.assertEqual(await daemon._execute_command("mode", ["speed7"]), {"mode": "speed7"})
+        daemon._send_control.assert_awaited_once_with("D0310C", 7)
+
+    async def test_two_register_mode_is_sent_in_one_request(self):
+        daemon = api.ObserveDaemon("offline.invalid")
+        daemon._cached_state = {"D01S05": "AC0850/31C", "D0310A": 2, "D0310C": 0}
+        daemon._send_controls = mock.AsyncMock()
+        await daemon._execute_command("mode", ["turbo"])
+        daemon._send_controls.assert_awaited_once_with({"D0310A": 2, "D0310C": 18})
+
+    async def test_medium_falls_back_to_middle_slider_step(self):
+        daemon = api.ObserveDaemon("offline.invalid")
+        daemon._cached_state = {"D01S05": "AMF765/10", "D0310C": 0}
+        daemon._send_control = mock.AsyncMock()
+        await daemon._execute_command("mode", ["medium"])
+        daemon._send_control.assert_awaited_once_with("D0310C", 5)
+
+    async def test_mode_outside_profile_is_rejected(self):
+        daemon = api.ObserveDaemon("offline.invalid")
+        daemon._cached_state = {"D01S05": "AC0950/10", "D0310C": 0}
+        daemon._send_control = mock.AsyncMock()
+        with self.assertRaises(ValueError):
+            await daemon._execute_command("mode", ["speed3"])
+        daemon._send_control.assert_not_awaited()
+
+    async def test_light_uses_profile_key_and_scheme(self):
+        cases = (
+            ({"D01S05": "AC2221/13", "D03105": 123}, 115, ("D03105", 115)),
+            ({"D01S05": "AMF765/10", "D0312D": 0}, 123, ("D0312D", 100)),
+            # A device that reports D03104 keeps using it.
+            ({"D01S05": "AC2221/13", "D03104": 0}, 123, ("D03104", 123)),
+        )
+        for state, level, expected in cases:
+            with self.subTest(state=state):
+                daemon = api.ObserveDaemon("offline.invalid")
+                daemon._cached_state = state
+                daemon._send_control = mock.AsyncMock()
+                await daemon._execute_command("light", [level])
+                daemon._send_control.assert_awaited_once_with(*expected)
+
+    def test_light_readback_uses_profile_key(self):
+        for value, expected in ((0, 0), (115, 115), (101, 123)):
+            status = {"D01S05": "AC2221/13", "D03105": value}
+            self.assertEqual(api.parse_status(status, protocol="coap")["light_level"], expected)
+        status = {"D01S05": "AMF765/10", "D0312D": 100}
+        self.assertEqual(api.parse_status(status, protocol="coap")["light_level"], 123)
+
+
 class ProtocolIsolationTests(unittest.TestCase):
     def test_cloud_alias_does_not_leak_into_coap_readback(self):
         status = {"D0310C": 1}
