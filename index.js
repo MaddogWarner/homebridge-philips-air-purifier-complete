@@ -727,6 +727,9 @@ class PhilipsAirPurifierAccessory {
     this.state.cleanupPercent = sensors.cleanup_percent ?? 100;
     this.state.temperature = sensors.temperature;
     this.state.humidity = sensors.humidity;
+    this.state.speedModes = Array.isArray(sensors.speed_modes) && sensors.speed_modes.length
+      ? sensors.speed_modes
+      : null;
 
     if (this.state.lightLevel > 0) this.lastLightLevel = this.state.lightLevel;
 
@@ -996,7 +999,7 @@ class PhilipsAirPurifierAccessory {
         });
     } else {
       rotationSpeed
-        .onGet(() => MODE_TO_SPEED[this.state.mode] ?? 100)
+        .onGet(() => this.speedForMode(this.state.mode))
         .onSet(async (value) => {
           if (Number(value) !== 0 && this.suppressModeForPowerOff('RotationSpeed')) return;
           if (this.suppressSpeedForAuto(value)) return;
@@ -1007,8 +1010,7 @@ class PhilipsAirPurifierAccessory {
             const powerOffGeneration = this._powerOffGeneration || 0;
             if (!this.state.power) await this.executeCommand('power', ['on'], { power: true });
             if (powerOffGeneration !== (this._powerOffGeneration || 0)) return;
-            const entry = SPEED_TO_MODE.find(({ max }) => value <= max);
-            const mode = entry ? entry.mode : 'medium';
+            const mode = this.modeForSpeed(value);
             await this.executeCommand('mode', [mode], { mode });
           }
           this.updatePurifierCharacteristics();
@@ -1143,6 +1145,27 @@ class PhilipsAirPurifierAccessory {
     if (pm25 <= 55) return Characteristic.AirQuality.FAIR;
     if (pm25 <= 100) return Characteristic.AirQuality.INFERIOR;
     return Characteristic.AirQuality.POOR;
+  }
+
+  // Models with a known speed ladder (speed_modes from the CoAP daemon)
+  // split 1–100% into equal bands, slowest first; others use the fixed
+  // sleep/medium/turbo tables.
+  speedForMode(mode) {
+    const ladder = this.state.speedModes;
+    const index = ladder ? ladder.indexOf(mode) : -1;
+    // Floor, not round: the band's upper edge must map back to the same band.
+    if (index >= 0) return Math.floor(((index + 1) * 100) / ladder.length);
+    return MODE_TO_SPEED[mode] ?? 100;
+  }
+
+  modeForSpeed(speed) {
+    const ladder = this.state.speedModes;
+    if (ladder) {
+      const index = Math.ceil((Number(speed) * ladder.length) / 100) - 1;
+      return ladder[Math.min(ladder.length - 1, Math.max(0, index))];
+    }
+    const entry = SPEED_TO_MODE.find(({ max }) => speed <= max);
+    return entry ? entry.mode : 'medium';
   }
 
   normalizeMode(mode) {
@@ -1355,7 +1378,7 @@ class PhilipsAirPurifierAccessory {
       Characteristic.RotationSpeed,
       this.isAC1715()
         ? (this.state.power ? (AC1715_MODE_TO_SPEED[this.lastManualMode] ?? 50) : 0)
-        : (MODE_TO_SPEED[this.state.mode] ?? 100)
+        : this.speedForMode(this.state.mode)
     );
     if (!this.isAC1715()) {
       this.purifierService.updateCharacteristic(

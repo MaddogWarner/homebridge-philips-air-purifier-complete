@@ -6,6 +6,22 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- **Per-model CoAP speed ladders:** on local CoAP, the plugin now recognises the model in the
+  device's `D01S05` status field and uses that model's own fan speeds, Auto command and display
+  light key. Covered: AC0651, AC0850, AC0950/AC0951, AC2210/AC2220/AC2221, AC3210/AC3220/AC3221,
+  AC3420/AC3421, AC3737, AC4220/AC4221, AMF765 and AMF870. The HomeKit speed slider is split
+  evenly across the model's speeds (for example sleep, speed 1–5 and turbo on the AC2221).
+  Models without a profile behave as before. The model data comes from
+  [ha-philips-airpurifier](https://github.com/ruaan-deysel/ha-philips-airpurifier) and
+  [homebridge-philipsair-platform](https://github.com/atdr/homebridge-philipsair-platform). This
+  project hasn't tested it on these devices yet, so please report any model that misbehaves.
+
+---
+
 ## [5.0.2] — 26/11/2026
 
 ### Fixed

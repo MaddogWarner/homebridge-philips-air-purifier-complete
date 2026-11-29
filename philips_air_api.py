@@ -111,6 +111,134 @@ MODE_VALUES = {
 }
 COAP_MODE_NAMES = {value: name for name, value in MODE_VALUES.items()}
 
+# Per-model local CoAP profiles for current ("dash-less" D03xxx) firmware,
+# keyed by the base model the device reports in D01S05 ("AC2221/13" -> AC2221).
+#   modes:  mode name -> control values. Status readback picks the first
+#           entry whose values all match, so "auto" is listed first.
+#   slider: manual modes, slowest first, spread evenly over RotationSpeed.
+#   light:  display light key and scheme ("dim" = 0/115/123, "onoff" = 0/100).
+# Data from ruaan-deysel/ha-philips-airpurifier device_models.py and const.py
+# @ 88462aa (Apache-2.0), with the AC0850 D0310A pairing and the AC0651 and
+# AC4220 ladders from atdr/homebridge-philipsair-platform (MIT). Not yet
+# validated on hardware by this project. Models without a profile keep the
+# generic MODE_VALUES / D03104 mapping.
+PARAM_MODE_A = "D0310A"
+PARAM_MODEL_ID = "D01S05"
+_SPEEDS_1_TO_5 = {f"speed{n}": {PARAM_MODE: n} for n in range(1, 6)}
+_SPEEDS_1_TO_10 = {f"speed{n}": {PARAM_MODE: n} for n in range(1, 11)}
+_LIGHT_D03105_DIM = ("D03105", "dim")
+
+_PROFILE_AC0950 = {
+    "modes": {
+        "auto": {PARAM_MODE: 0},
+        "sleep": {PARAM_MODE: 17},
+        "medium": {PARAM_MODE: 19},
+        "turbo": {PARAM_MODE: 18},
+    },
+    "slider": ["sleep", "medium", "turbo"],
+    "light": _LIGHT_D03105_DIM,
+}
+_PROFILE_AC2221 = {
+    "modes": {
+        "auto": {PARAM_MODE: 0},
+        "sleep": {PARAM_MODE: 17},
+        **_SPEEDS_1_TO_5,
+        "medium": {PARAM_MODE: 19},
+        "turbo": {PARAM_MODE: 18},
+    },
+    "slider": ["sleep", *_SPEEDS_1_TO_5, "turbo"],
+    "light": _LIGHT_D03105_DIM,
+}
+# Speed 5 is already the top speed on the AC4220, so Turbo is not on the slider.
+_PROFILE_AC4220 = {**_PROFILE_AC2221, "slider": ["sleep", *_SPEEDS_1_TO_5]}
+_PROFILE_AMF = {
+    "modes": {
+        "auto": {PARAM_MODE: 0},
+        "sleep": {PARAM_MODE: 17},
+        **_SPEEDS_1_TO_10,
+        "turbo": {PARAM_MODE: 18},
+    },
+    "slider": ["sleep", *_SPEEDS_1_TO_10, "turbo"],
+    "light": ("D0312D", "onoff"),
+}
+
+COAP_MODEL_PROFILES: Dict[str, Dict[str, Any]] = {
+    "AC0651": {
+        "modes": {
+            "auto": {PARAM_MODE: 0},
+            "sleep": {PARAM_MODE: 17},
+            "medium": {PARAM_MODE: 1},
+            "turbo": {PARAM_MODE: 18},
+        },
+        "slider": ["sleep", "medium", "turbo"],
+    },
+    "AC0850": {
+        "modes": {
+            "auto": {PARAM_MODE_A: 2, PARAM_MODE: 0},
+            "sleep": {PARAM_MODE_A: 2, PARAM_MODE: 17},
+            "turbo": {PARAM_MODE_A: 2, PARAM_MODE: 18},
+        },
+        "slider": ["sleep", "turbo"],
+    },
+    "AC0950": _PROFILE_AC0950,
+    "AC0951": _PROFILE_AC0950,
+    "AC3420": _PROFILE_AC0950,
+    "AC3421": _PROFILE_AC0950,
+    "AC2210": _PROFILE_AC2221,
+    "AC2220": _PROFILE_AC2221,
+    "AC2221": _PROFILE_AC2221,
+    "AC3210": _PROFILE_AC2221,
+    "AC3220": _PROFILE_AC2221,
+    "AC3221": _PROFILE_AC2221,
+    "AC4220": _PROFILE_AC4220,
+    "AC4221": _PROFILE_AC4220,
+    "AC3737": {
+        "modes": {
+            "auto": {PARAM_MODE_A: 2, PARAM_MODE: 0},
+            "sleep": {PARAM_MODE_A: 2, PARAM_MODE: 17},
+            "speed1": {PARAM_MODE_A: 2, PARAM_MODE: 1},
+            "speed2": {PARAM_MODE_A: 2, PARAM_MODE: 2},
+            "turbo": {PARAM_MODE_A: 3, PARAM_MODE: 18},
+        },
+        "slider": ["sleep", "speed1", "speed2", "turbo"],
+        "light": ("D03105", "onoff"),
+    },
+    "AMF765": _PROFILE_AMF,
+    "AMF870": _PROFILE_AMF,
+}
+
+
+def _coap_profile(model_id: Any) -> Optional[Dict[str, Any]]:
+    """Return the CoAP profile for a model id such as "AC2221/13", if known."""
+    base = str(model_id or "").strip().upper().split("/")[0]
+    return COAP_MODEL_PROFILES.get(base)
+
+
+def _coap_profile_mode_name(status: Dict[str, Any], profile: Dict[str, Any]) -> Optional[str]:
+    for name, values in profile["modes"].items():
+        if all(status.get(key) == value for key, value in values.items()):
+            return name
+    return None
+
+
+def _coap_profile_mode_values(mode: str, profile: Dict[str, Any]) -> Dict[str, int]:
+    """Control values for a mode name; "medium" falls back to the middle slider step."""
+    modes = profile["modes"]
+    if mode not in modes and mode == "medium":
+        slider = profile["slider"]
+        mode = slider[(len(slider) - 1) // 2]
+    if mode not in modes:
+        raise ValueError(f"Invalid mode: {mode}")
+    return modes[mode]
+
+
+def _coap_light_key(status: Dict[str, Any], profile: Optional[Dict[str, Any]]) -> str:
+    """Light key to read/write: the profile's key, unless the device reports D03104 instead."""
+    profile_key = profile["light"][0] if profile and profile.get("light") else PARAM_LIGHT
+    if profile_key not in status and PARAM_LIGHT in status:
+        return PARAM_LIGHT
+    return profile_key
+
 AC1715_MODE_NAMES = {
     0: "auto",
     1: "medium",
@@ -319,6 +447,10 @@ def _normalise_mode(
 
     if isinstance(mode_value, int):
         if protocol == "coap":
+            profile = _coap_profile(model_id or status.get(PARAM_MODEL_ID))
+            profile_mode = _coap_profile_mode_name(status, profile) if profile else None
+            if profile_mode:
+                return mode_value, profile_mode
             return mode_value, COAP_MODE_NAMES.get(mode_value, "unknown")
         if _is_ac1715_model(model_id):
             return mode_value, AC1715_MODE_NAMES.get(
@@ -398,15 +530,20 @@ def parse_status(
     cleanup_percent = (cleanup_time_until_next / cleanup_max_interval * 100) if cleanup_max_interval > 0 else 0
 
     mode_value, mode_name = _normalise_mode(status, model_id, protocol=protocol)
+    profile = _coap_profile(model_id or status.get(PARAM_MODEL_ID)) if protocol == "coap" else None
+    if profile:
+        light_level = _normalise_light({PARAM_LIGHT: status.get(_coap_light_key(status, profile), LIGHT_OFF)})
+    else:
+        light_level = _normalise_light(status, model_id)
 
-    return {
+    parsed = {
         "power": _as_bool(_first_value(status, PARAM_POWER, "pwr", default=0)),
         "mode": mode_name,
         "mode_name": mode_name,
         "pm25": _as_number(_first_value(status, "D03221", "pm25")),
         "iaql": _as_number(_first_value(status, "D03120", "iaql")),
         "tvoc": status.get("tvoc"),
-        "light_level": _normalise_light(status, model_id),
+        "light_level": light_level,
         "child_lock": _as_bool(_first_value(status, PARAM_CHILD_LOCK, "cl", default=0)),
         "filter_life_percent": round(filter_life_percent, 1),
         "filter_life_hours": filter_remaining,
@@ -419,6 +556,9 @@ def parse_status(
         "runtime": status.get("Runtime"),
         "wifi_rssi": status.get("rssi"),
     }
+    if profile:
+        parsed["speed_modes"] = list(profile["slider"])
+    return parsed
 
 
 class PhilipsAirHTTPClient:
@@ -1501,29 +1641,41 @@ class ObserveDaemon:
         elif cmd == "mode":
             if args:
                 mode = str(args[0]).lower()
+                profile = self._profile()
+                if profile:
+                    values = _coap_profile_mode_values(mode, profile)
+                    if len(values) == 1:
+                        await self._send_control(*next(iter(values.items())))
+                    else:
+                        await self._send_controls(values)
+                    return {"mode": mode}
                 if mode not in MODE_VALUES:
                     raise ValueError(f"Invalid mode: {mode}")
                 await self._send_control(PARAM_MODE, MODE_VALUES[mode])
                 return {"mode": mode}
             elif self._cached_state:
-                mode_val = self._cached_state.get(PARAM_MODE, 0)
-                return {"mode": COAP_MODE_NAMES.get(mode_val, "unknown")}
+                return {"mode": _normalise_mode(self._cached_state, protocol="coap")[1]}
             raise Exception("No state available")
         elif cmd == "light":
+            profile = self._profile()
+            light_key = _coap_light_key(self._cached_state or {}, profile)
             if args:
                 level = int(args[0])
                 if not (0 <= level <= 255):
                     raise ValueError(f"Light level must be 0-255, got {level}")
+                on_off = light_key != PARAM_LIGHT and profile["light"][1] == "onoff"
                 if level == 0:
                     device_value = LIGHT_OFF
+                elif on_off:
+                    device_value = 100
                 elif level <= 50 or level == 115:
                     device_value = LIGHT_DIM
                 else:
                     device_value = LIGHT_BRIGHT
-                await self._send_control(PARAM_LIGHT, device_value)
+                await self._send_control(light_key, device_value)
                 return {"light": device_value}
             elif self._cached_state:
-                return {"light": self._cached_state.get(PARAM_LIGHT, 0)}
+                return {"light": self._cached_state.get(light_key, 0)}
             raise Exception("No state available")
         elif cmd == "childlock":
             if args:
@@ -1550,6 +1702,17 @@ class ObserveDaemon:
         result = await self._client.set_control_value(key, value)
         if not result:
             raise Exception(f"Failed to set {key}={value}")
+
+    async def _send_controls(self, values: Dict[str, int]):
+        """Send several control values in one CoAP request."""
+        if not self._connected or not self._client:
+            await self.connect()
+        if not await self._client.set_control_values(data=values):
+            raise Exception(f"Failed to set {values}")
+
+    def _profile(self) -> Optional[Dict[str, Any]]:
+        """Model profile from the model id in the last reported status."""
+        return _coap_profile((self._cached_state or {}).get(PARAM_MODEL_ID))
 
     def shutdown(self):
         """Signal shutdown."""

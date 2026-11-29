@@ -258,7 +258,7 @@ runtime for backwards compatibility, but that field is no longer shown in the GU
 
 | Protocol | Models | Notes |
 |----------|--------|-------|
-| `coap` (default) | AC2xxx, AC3xxx, AC4xxx | CoAP Observe push updates |
+| `coap` (default) | AC2xxx, AC3xxx, AC4xxx | CoAP Observe push updates. Per-model fan speeds for AC0651, AC0850, AC0950/0951, AC2210/2220/2221, AC3210/3220/3221, AC3420/3421, AC3737, AC4220/4221, AMF765 and AMF870 (detected from the device, not yet hardware-tested here) |
 | `http` | AC1xxx DH/AES models (e.g. AC1715) | HTTP polling every 10 seconds via `/air` |
 | `homeid-http` | HomeID/Condor local HTTP devices | HTTP/HTTPS polling every 10 seconds via `/status`, `/air`, and `/fltsts` |
 | `airplus-cloud` | Devices registered in the Philips Air+ app | Cloud MQTT updates via the Air+ account token |
