@@ -333,7 +333,7 @@ python3 $(npm root -g)/homebridge-philips-air-purifier-complete/philips_air_api.
 python3 $(npm root -g)/homebridge-philips-air-purifier-complete/philips_air_api.py 192.168.1.100 probe-homeid --use-https
 ```
 
-You should see a JSON payload with PM2.5, filter life, temperature, and so on. CoAP can be flaky on the first connection — re-run if you get a timeout.
+You should see a JSON payload with PM2.5, filter life, temperature, and so on. Some CoAP devices take a minute or more to answer, so wait up to 2 minutes before re-running.
 
 ---
 

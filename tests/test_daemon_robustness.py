@@ -157,9 +157,10 @@ def _client_with(responder):
 
 class CoapTimeoutTests(unittest.TestCase):
     def setUp(self):
-        patcher = mock.patch.object(coap_client.Client, "REQUEST_TIMEOUT", 0.05)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        for name, seconds in (("REQUEST_TIMEOUT", 0.05), ("STATUS_TIMEOUT", 0.3)):
+            patcher = mock.patch.object(coap_client.Client, name, seconds)
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def test_lost_control_reply_raises_timeout(self):
         async def run():
@@ -175,6 +176,32 @@ class CoapTimeoutTests(unittest.TestCase):
         async def run():
             with self.assertRaises(TimeoutError):
                 await _client_with(_never_responds).get_status()
+
+        asyncio.run(run())
+
+    def test_slow_first_status_is_waited_for(self):
+        # Some Wi-Fi modules take about a minute to answer a status request (#71).
+        def responder(message):
+            return types.SimpleNamespace(response=_delayed(b"encrypted", 0.15))
+
+        async def one_shot():
+            return await _client_with(responder).get_status()
+
+        async def observed():
+            stream = _client_with(responder).observe_status()
+            try:
+                return await anext(stream)
+            finally:
+                await stream.aclose()
+
+        for read in (one_shot, observed):
+            with self.subTest(read.__name__):
+                self.assertEqual(asyncio.run(read()), {"D03102": 1})
+
+    def test_unanswered_observe_times_out(self):
+        async def run():
+            with self.assertRaisesRegex(TimeoutError, "No CoAP response"):
+                await anext(_client_with(_never_responds).observe_status())
 
         asyncio.run(run())
 
@@ -240,8 +267,8 @@ class CoapTimeoutTests(unittest.TestCase):
             async def __anext__(self):
                 if self.sent:
                     raise StopAsyncIteration
-                # Much longer than REQUEST_TIMEOUT: a quiet device is normal.
-                await asyncio.sleep(0.2)
+                # Longer than both timeouts: a quiet device is normal.
+                await asyncio.sleep(0.5)
                 self.sent = True
                 return types.SimpleNamespace(payload=b"x")
 

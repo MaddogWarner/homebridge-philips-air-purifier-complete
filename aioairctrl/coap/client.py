@@ -33,6 +33,9 @@ class Client:
     # (including retries and resyncs) so it finishes inside the plugin's 15s
     # command timeout even after a reconnect (4s lock wait + 4s connect + 6s).
     REQUEST_TIMEOUT = 4
+    # The first status reply gets its own, longer limit: some Wi-Fi modules take
+    # about a minute to send it, and re-subscribing early restarts that wait (#71).
+    STATUS_TIMEOUT = 120
     CONTROL_DEADLINE = 6
 
     def __init__(self, host, port=5683):
@@ -61,17 +64,18 @@ class Client:
         if self._client_context:
             await self._client_context.shutdown()
 
-    async def _response(self, request, path):
+    async def _response(self, request, path, timeout=None):
+        timeout = self.REQUEST_TIMEOUT if timeout is None else timeout
         # asyncio.timeout, not wait_for: on Python 3.11 wait_for can swallow the
         # cancellation from the enclosing CONTROL_DEADLINE when it coincides
         # with a reply arriving, so retries ran past the deadline.
         try:
-            async with asyncio.timeout(self.REQUEST_TIMEOUT):
+            async with asyncio.timeout(timeout):
                 return await request.response
         except TimeoutError:
             raise TimeoutError(
                 f"No CoAP response from {self.host}:{self.port}{path} "
-                f"within {self.REQUEST_TIMEOUT}s"
+                f"within {timeout}s"
             ) from None
 
     async def _sync(self):
@@ -101,7 +105,7 @@ class Client:
         # first reply is used; closing the client ends the observation.
         request.opt.observe = 0
         response = await self._response(
-            self._client_context.request(request), self.STATUS_PATH
+            self._client_context.request(request), self.STATUS_PATH, self.STATUS_TIMEOUT
         )
         payload_encrypted = response.payload.decode()
         payload = self._encryption_context.decrypt(payload_encrypted)
@@ -127,7 +131,7 @@ class Client:
         requester = self._client_context.request(request)
         # Only the first response is bounded; the observation itself is
         # long-lived and legitimately quiet between device changes.
-        response = await self._response(requester, self.STATUS_PATH)
+        response = await self._response(requester, self.STATUS_PATH, self.STATUS_TIMEOUT)
         yield decrypt_status(response)
         async for response in requester.observation:
             yield decrypt_status(response)
