@@ -10,6 +10,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- **CoAP devices that are slow to send their first status:** the plugin now waits up to 120 s for
+  the first status reply instead of 4 s. Since 4.3.0 it gave up and re-subscribed too early for
+  Wi-Fi modules that take about a minute to answer, so HomeKit never got a status: air quality
+  stayed Unknown and the model wasn't recognised (#71). The `status` and `sensors` CLI commands wait
+  as long. Connecting and control commands keep their short limits.
 - **`status` and `sensors` CLI commands on CoAP:** the one-shot status read sends the CoAP Observe
   option again. It was removed in 2.0.4, but some devices may not answer a status request without
   it, so the command could time out on a working purifier (#71). The Homebridge daemon already used
