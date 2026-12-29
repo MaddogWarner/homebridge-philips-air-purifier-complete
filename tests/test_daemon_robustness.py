@@ -178,6 +178,20 @@ class CoapTimeoutTests(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_one_shot_status_sets_observe(self):
+        # Some devices may not answer a status GET without Observe (#71).
+        sent = []
+
+        def responder(message):
+            sent.append(message)
+            return types.SimpleNamespace(response=_delayed(b"encrypted", 0))
+
+        async def run():
+            return await _client_with(responder).get_status()
+
+        self.assertEqual(asyncio.run(run()), {"D03102": 1})
+        self.assertEqual(sent[0].opt.observe, 0)
+
     def test_create_times_out_and_releases_context(self):
         context = _FakeContext(_never_responds)
         seen = {}

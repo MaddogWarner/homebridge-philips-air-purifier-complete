@@ -97,6 +97,9 @@ class Client:
             mtype=NON,
             uri=f"coap://{self.host}:{self.port}{self.STATUS_PATH}",
         )
+        # Some devices may not answer a status GET without Observe (#71). Only the
+        # first reply is used; closing the client ends the observation.
+        request.opt.observe = 0
         response = await self._response(
             self._client_context.request(request), self.STATUS_PATH
         )

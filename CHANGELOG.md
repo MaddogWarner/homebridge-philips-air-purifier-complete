@@ -6,6 +6,17 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **`status` and `sensors` CLI commands on CoAP:** the one-shot status read sends the CoAP Observe
+  option again. It was removed in 2.0.4, but some devices may not answer a status request without
+  it, so the command could time out on a working purifier (#71). The Homebridge daemon already used
+  Observe and is unchanged.
+
+---
+
 ## [5.1.0] — 29/11/2026
 
 ### Added
