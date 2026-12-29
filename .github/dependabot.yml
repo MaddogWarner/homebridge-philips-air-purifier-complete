@@ -9,6 +9,10 @@ updates:
     # yanked first. Security updates are not delayed by this.
     cooldown:
       default-days: 7
+    groups:
+      # One PR for all CodeQL actions, so their versions stay matched.
+      codeql-action:
+        patterns: ["github/codeql-action/*"]
 
   - package-ecosystem: npm
     directory: /
