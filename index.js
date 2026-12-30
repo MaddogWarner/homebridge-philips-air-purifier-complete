@@ -52,6 +52,9 @@ const LIGHT = {
 // A scene/automation batch delivers TargetState and RotationSpeed within
 // well under a second; on AC1715 the slider debounce adds another 400 ms.
 const AUTO_SCENE_WINDOW_MS = 1500;
+// The same batch can set MANUAL and a speed. For this long after a speed write,
+// MANUAL doesn't send its default mode over the requested speed.
+const SPEED_SCENE_WINDOW_MS = 1500;
 const POWER_OFF_SCENE_WINDOW_MS = 1500;
 
 // A mode sent while the purifier is still powering on can be lost or
@@ -588,6 +591,7 @@ class PhilipsAirPurifierAccessory {
     this._pendingCommands = new Map();
     this._restartAttempt = 0;
     this._autoRequestedAt = 0;
+    this._speedRequestedAt = 0;
     this._powerOffRequestedAt = 0;
     this._powerOffGeneration = 0;
     this._powerOnSentAt = 0;
@@ -889,6 +893,7 @@ class PhilipsAirPurifierAccessory {
         const mode = isAuto ? 'auto' : (ac1715 ? this.lastManualMode : 'medium');
         this.log.info(`[SET] TargetState: ${isAuto ? 'AUTO' : 'MANUAL'}`);
         if (this.suppressModeForPowerOff('TargetState')) return;
+        const requestedAt = Date.now();
         const powerOffGeneration = this._powerOffGeneration || 0;
         // Home app scenes/automations write every characteristic of the
         // accessory in one batch, so an "Auto" scene also replays the
@@ -898,6 +903,7 @@ class PhilipsAirPurifierAccessory {
         // in the same batch are ignored (see suppressSpeedForAuto).
         if (isAuto) {
           this._autoRequestedAt = Date.now();
+          this._speedRequestedAt = 0;
           if (this._fanSpeedTimer) {
             clearTimeout(this._fanSpeedTimer);
             this._fanSpeedTimer = null;
@@ -907,6 +913,11 @@ class PhilipsAirPurifierAccessory {
         }
         if (!this.state.power) await this.executeCommand('power', ['on'], { power: true });
         if (powerOffGeneration !== (this._powerOffGeneration || 0)) return;
+        // Checked after the power-on, as the scene's speed write can arrive meanwhile.
+        if (!isAuto && this._speedRequestedAt && requestedAt - this._speedRequestedAt <= SPEED_SCENE_WINDOW_MS) {
+          this.log.info('[SET] TargetState: MANUAL keeps the speed requested by the same scene');
+          return;
+        }
         if (ac1715) this.lastNonSleepMode = mode;
         await this.executeCommand('mode', [mode], { mode });
         this.updatePurifierCharacteristics();
@@ -1007,6 +1018,7 @@ class PhilipsAirPurifierAccessory {
           if (value === 0) {
             await this.executeCommand('power', ['off'], { power: false });
           } else {
+            this._speedRequestedAt = Date.now();
             const powerOffGeneration = this._powerOffGeneration || 0;
             if (!this.state.power) await this.executeCommand('power', ['on'], { power: true });
             if (powerOffGeneration !== (this._powerOffGeneration || 0)) return;

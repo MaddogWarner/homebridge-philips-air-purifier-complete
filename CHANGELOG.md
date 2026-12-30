@@ -10,6 +10,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- **Scenes and automations that set Manual and a speed:** the purifier could jump to the requested
+  speed and then drop back to medium, because Manual sent its own medium command afterwards. Manual
+  now leaves a speed set by the same scene alone (#71). This affected every model except the AC1715.
 - **`status` and `sensors` CLI commands on CoAP:** the one-shot status read sends the CoAP Observe
   option again. It was removed in 2.0.4, but some devices may not answer a status request without
   it, so the command could time out on a working purifier (#71). The Homebridge daemon already used
