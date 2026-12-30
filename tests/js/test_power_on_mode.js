@@ -585,6 +585,64 @@ for (const ac1715 of [true, false]) {
   });
 }
 
+// A scene writes TargetState and RotationSpeed in one batch, in either order.
+for (const power of [true, false]) {
+  for (const speedFirst of [true, false]) {
+    const order = speedFirst ? '100% then MANUAL' : 'MANUAL then 100%';
+    test(`generic: a scene with ${order} ends on turbo (power ${power ? 'on' : 'off'})`, async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+      const acc = makeAccessory({ ac1715: false });
+      acc.state.power = power;
+      const { target, speed } = wireModelControls(acc);
+      const setManual = () => target.set(acc.Characteristic.TargetAirPurifierState.MANUAL);
+      const setSpeed = () => speed.set(100);
+      const writes = speedFirst ? [setSpeed(), setManual()] : [setManual(), setSpeed()];
+      await tick();
+      t.mock.timers.tick(1500);
+      await Promise.all(writes);
+
+      const modes = acc.sent.filter(([cmd]) => cmd === 'mode').map(([, mode]) => mode);
+      assert.equal(modes.at(-1), 'turbo', `sent ${JSON.stringify(acc.sent)}`);
+      assert.equal(acc.state.mode, 'turbo');
+      if (speedFirst) assert.deepEqual(modes, ['turbo']);
+    });
+  }
+}
+
+test('generic: a slow power-on does not let MANUAL override the scene speed', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  const acc = makeAccessory({ ac1715: false });
+  const { target, speed } = wireModelControls(acc);
+  let finishPowerOn;
+  acc.daemon.execute = (cmd, args) => {
+    acc.sent.push([cmd, ...args]);
+    return cmd === 'power' ? new Promise((resolve) => { finishPowerOn = resolve; }) : Promise.resolve();
+  };
+  const manual = target.set(acc.Characteristic.TargetAirPurifierState.MANUAL);
+  const turbo = speed.set(100);
+  t.mock.timers.tick(5000);
+  finishPowerOn();
+  await Promise.all([manual, turbo]);
+  assert.deepEqual(acc.sent, [['power', 'on'], ['mode', 'turbo']]);
+});
+
+test('generic: MANUAL on its own, or after a newer AUTO, still sends medium', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  const acc = makeAccessory({ ac1715: false });
+  acc.state.power = true;
+  const { target, speed } = wireModelControls(acc);
+  const { AUTO, MANUAL } = acc.Characteristic.TargetAirPurifierState;
+  await target.set(MANUAL);
+  await speed.set(100);
+  await target.set(AUTO);
+  await target.set(MANUAL);
+  await speed.set(100);
+  t.mock.timers.tick(2000);
+  await target.set(MANUAL);
+  assert.deepEqual(acc.sent.map(([, mode]) => mode),
+    ['medium', 'turbo', 'auto', 'medium', 'turbo', 'medium']);
+});
+
 test('OFF cancels an AC1715 speed waiting in the slider debounce', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
   const acc = makeAccessory();
