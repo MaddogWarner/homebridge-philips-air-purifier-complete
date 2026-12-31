@@ -5,8 +5,9 @@
 # After changing a pin, run: python3 scripts/vendor.py
 # aiocoap stays below 0.5: the bundled monkeypatches must be re-validated
 # before any upgrade (see aioairctrl/coap/aiocoap_monkeypatch.py).
-aiocoap==0.4.17 \
-    --hash=sha256:9f8f5f09e8f2666b635d7f9c45db5d1d0e38d41479b2d83878678a9cdb5a8f3c
+aiocoap==0.4.18 \
+    --hash=sha256:abf0eb033b89c7f1d2dde1f952f1000acbc9a9a5edd3f53bb56c6b774d7bf4ef \
+    --hash=sha256:e07847c516ab4b5b90a92cd436ffe43b8b11198b14246a690d7e7b3ec0cd49c6
 paho-mqtt==2.2.0 \
     --hash=sha256:3243630f7c2b05f71d1de8c6f59865eb04d3a59ae8c866e92377faed6753db4d \
     --hash=sha256:bcf706f03f1f49e0fc3ae166dc7b67ee35463496f8bdfd7c9c36181f6ba635c9
