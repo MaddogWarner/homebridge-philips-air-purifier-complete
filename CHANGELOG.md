@@ -6,6 +6,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **Speed slider at 100%:** on models without their own speed list, setting the fan to 100% made the
+  slider jump to 83%, although the purifier was on its top speed. Top speed now shows as 100% (#71).
+
+---
+
 ## [5.1.1] — 30/12/2026
 
 ### Fixed

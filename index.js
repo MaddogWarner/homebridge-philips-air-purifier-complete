@@ -79,7 +79,7 @@ const MODE_TO_SPEED = {
   auto:   100,
   sleep:  16,
   medium: 50,
-  turbo:  83,
+  turbo:  100,
 };
 
 // AC1715 (Air+ cloud) has three manual speeds: medium/fast/turbo.

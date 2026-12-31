@@ -30,4 +30,9 @@ test('modes outside the ladder and models without one use the fixed tables', () 
   assert.equal(generic.modeForSpeed(20), 'sleep');
   assert.equal(generic.modeForSpeed(50), 'medium');
   assert.equal(generic.modeForSpeed(90), 'turbo');
+  // Top speed reads back as 100%, so the slider doesn't jump after being set to 100.
+  assert.equal(generic.speedForMode('turbo'), 100);
+  for (const mode of ['sleep', 'medium', 'turbo']) {
+    assert.equal(generic.modeForSpeed(generic.speedForMode(mode)), mode);
+  }
 });
