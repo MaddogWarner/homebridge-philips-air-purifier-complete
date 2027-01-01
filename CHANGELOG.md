@@ -10,6 +10,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- **Sleep Mode and Display Light (#90):** turning on Sleep Mode no longer sends a separate command
+  to turn the display light off, so the purifier keeps its light setting when leaving Sleep (just
+  like the Philips app). The Display Light tile in HomeKit now also reports off while the purifier
+  is powered off or in Sleep on all models, even when the device continues reporting its remembered
+  light level.
 - **Speed slider at 100%:** on models without their own speed list, setting the fan to 100% made the
   slider jump to 83%, although the purifier was on its top speed. Top speed now shows as 100% (#71).
 
