@@ -762,3 +762,69 @@ test('an Auto request after power-on is re-sent too', async () => {
   assert.equal(acc.lastManualMode, 'turbo');
   assert.equal(acc.lastNonSleepMode, 'auto');
 });
+
+test('Sleep switch does not turn off the display light and hides it until leaving Sleep', async () => {
+  const acc = makeAccessory({ ac1715: false });
+  wireModelControls(acc);
+  acc.updateLightCharacteristics = Accessory.prototype.updateLightCharacteristics;
+  acc.state.power = true;
+  acc.state.mode = 'auto';
+  acc.state.lightLevel = 123;
+  const lightOn = acc.lightService.getCharacteristic(acc.Characteristic.On);
+  const sleepOn = acc.sleepService.getCharacteristic(acc.Characteristic.On);
+  acc.updateLightCharacteristics();
+  assert.equal(lightOn.value, true);
+  assert.equal(lightOn.get(), true);
+
+  await sleepOn.set(true);
+  assert.deepEqual(acc.sent, [['mode', 'sleep']]);
+  assert.equal(acc.state.lightLevel, 123);
+  assert.equal(lightOn.value, false);
+  assert.equal(lightOn.get(), false);
+
+  await sleepOn.set(false);
+  assert.deepEqual(acc.sent, [['mode', 'sleep'], ['mode', 'auto']]);
+  assert.equal(lightOn.value, true);
+  assert.equal(lightOn.get(), true);
+});
+
+test('Display Light reports off when a non-AC1715 purifier is off or in Sleep despite non-zero light_level', () => {
+  const acc = makeAccessory({ ac1715: false });
+  wireModelControls(acc);
+  acc.updateLightCharacteristics = Accessory.prototype.updateLightCharacteristics;
+  const lightOn = acc.lightService.getCharacteristic(acc.Characteristic.On);
+
+  acc.handleObserveUpdate({ ...status(false, 'auto'), light_level: 123 });
+  assert.equal(lightOn.value, false);
+  assert.equal(lightOn.get(), false);
+
+  acc.handleObserveUpdate({ ...status(true, 'sleep'), light_level: 123 });
+  assert.equal(lightOn.value, false);
+  assert.equal(lightOn.get(), false);
+
+  acc.handleObserveUpdate({ ...status(true, 'auto'), light_level: 123 });
+  assert.equal(lightOn.value, true);
+  assert.equal(lightOn.get(), true);
+});
+
+test('AC1715 LED switch reports off in Sleep and returns on when leaving Sleep', async () => {
+  const acc = makeAccessory({ ac1715: true });
+  wireModelControls(acc);
+  acc.updateLightCharacteristics = Accessory.prototype.updateLightCharacteristics;
+  acc.state.power = true;
+  acc.state.mode = 'auto';
+  acc.state.lightLevel = 123;
+  const led = acc.lightService.getCharacteristic(acc.Characteristic.On);
+  const sleepOn = acc.sleepService.getCharacteristic(acc.Characteristic.On);
+  acc.updateLightCharacteristics();
+  assert.equal(led.value, true);
+  assert.equal(led.get(), true);
+
+  await sleepOn.set(true);
+  assert.equal(led.value, false);
+  assert.equal(led.get(), false);
+
+  await sleepOn.set(false);
+  assert.equal(led.value, true);
+  assert.equal(led.get(), true);
+});

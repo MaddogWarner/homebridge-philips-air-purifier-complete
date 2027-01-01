@@ -1046,7 +1046,7 @@ class PhilipsAirPurifierAccessory {
       this.lightService.displayName = 'Display Light';
       this.lightService.setCharacteristic(Characteristic.Name, 'Display Light');
       this.lightService.getCharacteristic(Characteristic.On)
-        .onGet(() => this.state.power && this.state.lightLevel > 0)
+        .onGet(() => this.isDisplayLightOn())
         .onSet(async (value) => {
           const level = value ? LIGHT.BRIGHT : LIGHT.OFF;
           this.log.info(`[SET] Display Light: ${value ? 'ON' : 'OFF'}`);
@@ -1066,7 +1066,7 @@ class PhilipsAirPurifierAccessory {
         this.platformAcc.getService(Service.Lightbulb) ||
         this.platformAcc.addService(Service.Lightbulb, 'Display Light');
       this.lightService.getCharacteristic(Characteristic.On)
-        .onGet(() => this.state.lightLevel > 0)
+        .onGet(() => this.isDisplayLightOn())
         .onSet(async (value) => {
           this.log.info(`[SET] Light: ${value ? 'ON' : 'OFF'}`);
           let level;
@@ -1128,14 +1128,12 @@ class PhilipsAirPurifierAccessory {
           if (value) {
             if (!this.state.power) await this.executeCommand('power', ['on'], { power: true });
             await this.executeCommand('mode', ['sleep'], { mode: 'sleep' });
-            if (this.state.lightLevel > 0) this.lastLightLevel = this.state.lightLevel;
-            await this.executeCommand('light', ['0'], { lightLevel: LIGHT.OFF });
-            this.updateLightCharacteristics();
           } else {
             await this.executeCommand('mode', ['auto'], { mode: 'auto' });
           }
         }
         this.updatePurifierCharacteristics();
+        this.updateLightCharacteristics();
         this.updateSleepCharacteristics();
       });
 
@@ -1356,7 +1354,7 @@ class PhilipsAirPurifierAccessory {
     try {
       await this.daemon.execute(cmd, args);
       this.log.debug(`Command ${cmd} succeeded`);
-      if (cmd === 'power') this.updateLightCharacteristics();
+      if (cmd === 'power' || cmd === 'mode') this.updateLightCharacteristics();
     } catch (error) {
       this.log.error(`Command ${cmd} failed: ${error.message}`);
       Object.assign(this.state, priorState);
@@ -1402,10 +1400,15 @@ class PhilipsAirPurifierAccessory {
     }
   }
 
+  isDisplayLightOn() {
+    // The device can keep reporting its remembered light level while powered
+    // off or in Sleep, although the display lamp itself is off.
+    return this.state.lightLevel > 0 && this.state.power && this.state.mode !== 'sleep';
+  }
+
   updateLightCharacteristics() {
     const { Characteristic } = this;
-    // The device can report its remembered light level while powered off.
-    const on = this.state.lightLevel > 0 && (!this.isAC1715() || this.state.power);
+    const on = this.isDisplayLightOn();
     this.lightService.updateCharacteristic(Characteristic.On, on);
     if (this.isAC1715()) return; // on/off Switch has no Brightness
     let brightness = 100;

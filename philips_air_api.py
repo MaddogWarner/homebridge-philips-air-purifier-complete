@@ -119,9 +119,10 @@ COAP_MODE_NAMES = {value: name for name, value in MODE_VALUES.items()}
 #   light:  display light key and scheme ("dim" = 0/115/123, "onoff" = 0/100).
 # Data from ruaan-deysel/ha-philips-airpurifier device_models.py and const.py
 # @ 88462aa (Apache-2.0), with the AC0850 D0310A pairing and the AC0651 and
-# AC4220 ladders from atdr/homebridge-philipsair-platform (MIT). Not yet
-# validated on hardware by this project. Models without a profile keep the
-# generic MODE_VALUES / D03104 mapping.
+# AC4220 ladders from atdr/homebridge-philipsair-platform (MIT). AC4221/11
+# is validated on hardware (#90); other profiles are not yet validated on
+# hardware by this project. Models without a profile keep the generic
+# MODE_VALUES / D03104 mapping.
 PARAM_MODE_A = "D0310A"
 PARAM_MODEL_ID = "D01S05"
 _SPEEDS_1_TO_5 = {f"speed{n}": {PARAM_MODE: n} for n in range(1, 6)}
